@@ -4,6 +4,9 @@ import json, shutil, sys
 from pathlib import Path
 
 root = Path(sys.argv[1])
+# station — колонка ES3C28P (ESP32-S3, экран 2.8"); mini — карманная мини-Nexi на ESP32-C3 + OLED 0.96" (клоны Xmini-C3)
+TARGET = sys.argv[2] if len(sys.argv) > 2 else "station"
+MINI = TARGET == "mini"
 here = Path(__file__).parent
 shutil.copy(here / "nexi_station.h", root / "main" / "nexi_station.h")
 shutil.copy(here / "nexi_ota.h", root / "main" / "nexi_ota.h")
@@ -48,7 +51,7 @@ void Application::NexiSelectProtocol() {
 patch("main/application.h", "    void InitializeProtocol();", "    void InitializeProtocol();\n    void NexiSelectProtocol();")
 
 # Bluetooth LE (NimBLE) рядом с Wi-Fi
-cfg_path = root / "main/boards/quandong/esp32-s3-spi-2.8/config.json"
+cfg_path = root / ("main/boards/xmini/c3/config.json" if MINI else "main/boards/quandong/esp32-s3-spi-2.8/config.json")
 cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
 for b in cfg["builds"]:
     b.setdefault("sdkconfig_append", []).extend([
@@ -61,13 +64,36 @@ for b in cfg["builds"]:
         "CONFIG_BT_NIMBLE_ROLE_OBSERVER=n",
         "CONFIG_BT_NIMBLE_MAX_CONNECTIONS=1",
         "CONFIG_BT_NIMBLE_ATT_PREFERRED_MTU=512",
-        "CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_EXTERNAL=y",
+        # у C3 нет внешней памяти (PSRAM) — Bluetooth живёт во внутренней, буферов поменьше
+        "CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_INTERNAL=y" if MINI else "CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_EXTERNAL=y",
         "CONFIG_BT_NIMBLE_NVS_PERSIST=n",
         "CONFIG_BT_NIMBLE_SECURITY_ENABLE=n",
-        "CONFIG_BT_NIMBLE_MSYS_1_BLOCK_COUNT=24",
+        "CONFIG_BT_NIMBLE_MSYS_1_BLOCK_COUNT=12" if MINI else "CONFIG_BT_NIMBLE_MSYS_1_BLOCK_COUNT=24",
         "CONFIG_ESP_COEX_SW_COEXIST_ENABLE=y",
     ])
 cfg_path.write_text(json.dumps(cfg, ensure_ascii=False, indent=4), encoding="utf-8")
+# обновление по воздуху (nexi_ota.h): HTTPS-клиент и OTA из ESP-IDF
+patch("main/CMakeLists.txt", "                        app_update\n", "                        app_update\n                        esp_http_client\n                        esp_https_ota\n")
+
+# нет Wi-Fi: вместо «подключись к точке Xiaozhi-XXXX и открой 192.168.4.1» — подсказка про приложение Nexi
+wb = "main/boards/common/wifi_board.cc"
+patch(wb, 'config.ssid_prefix = "Xiaozhi";', 'config.ssid_prefix = "Nexi";')
+patch(wb, """        std::string hint = Lang::Strings::CONNECT_TO_HOTSPOT;
+        hint += wifi_manager.GetApSsid();
+        hint += Lang::Strings::ACCESS_VIA_BROWSER;
+        hint += wifi_manager.GetApWebUrl();
+""", """        (void)wifi_manager;
+        std::string hint = "Подключите Wi-Fi в приложении Nexi:\\nНастройки → Станция Nexi → Wi-Fi";
+""")
+
+if MINI:
+    # своя плата: сама находит разводку (Xmini-C3 или V3) по кодеку ES8311
+    shutil.copy(here / "mini" / "xmini_c3_board.cc", root / "main/boards/xmini/c3/xmini_c3_board.cc")
+    # обновления по воздуху — из релиза «mini», а не со станции
+    patch("main/nexi_ota.h", "releases/download/station/ota.json", "releases/download/mini/ota.json")
+    print("xiaozhi → мини-Nexi (Bluetooth): ok")
+    sys.exit(0)   # дальше — только для колонки: экран 2.8", слово «Некси», сенсор
+
 # звезда Nexi на экране вместо смайликов
 shutil.copy(here / "nexi_star.h", root / "main" / "display" / "nexi_star.h")
 lcd = "main/display/lcd_display.cc"
@@ -163,17 +189,3 @@ patch(_board, """        GetBacklight()->SetBrightness(100);
     }""")
 
 print("xiaozhi → станция Nexi (Bluetooth): ok")
-
-# обновление по воздуху (nexi_ota.h): HTTPS-клиент и OTA из ESP-IDF
-patch("main/CMakeLists.txt", "                        app_update\n", "                        app_update\n                        esp_http_client\n                        esp_https_ota\n")
-
-# нет Wi-Fi: вместо «подключись к точке Xiaozhi-XXXX и открой 192.168.4.1» — подсказка про приложение Nexi
-wb = "main/boards/common/wifi_board.cc"
-patch(wb, 'config.ssid_prefix = "Xiaozhi";', 'config.ssid_prefix = "Nexi";')
-patch(wb, """        std::string hint = Lang::Strings::CONNECT_TO_HOTSPOT;
-        hint += wifi_manager.GetApSsid();
-        hint += Lang::Strings::ACCESS_VIA_BROWSER;
-        hint += wifi_manager.GetApWebUrl();
-""", """        (void)wifi_manager;
-        std::string hint = "Подключите Wi-Fi в приложении Nexi:\\nНастройки → Станция Nexi → Wi-Fi";
-""")

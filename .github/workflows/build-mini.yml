@@ -1,0 +1,65 @@
+# Прошивка «мини-Nexi» для карманных плат ESP32-C3 + OLED 0.96" (Xmini-C3 и клоны, например YYLX-C3-AI-EJ):
+# xiaozhi-esp32 на русском + тот же патч, что у станции (связь с приложением Nexi по Bluetooth/Wi‑Fi).
+name: "Мини-Nexi: прошивка"
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/build-mini.yml", "firmware/patch_xiaozhi.py", "firmware/nexi_station.h", "firmware/nexi_ota.h", "firmware/mini/**"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: espressif/idf:release-v6.1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: nexi
+
+      - name: Скачать xiaozhi-esp32 и превратить в мини-Nexi
+        shell: bash
+        run: |
+          git clone https://github.com/78/xiaozhi-esp32 xiaozhi
+          git -C xiaozhi checkout -q aef367f23bea76b31ba5e95ce29efd8ed9a81a8c   # проверенная версия xiaozhi
+          python3 nexi/firmware/patch_xiaozhi.py xiaozhi mini
+          echo "#define NEXI_FW_VERSION ${{ github.run_number }}" > xiaozhi/main/nexi_version.h
+
+      - name: Собрать (плата xmini/c3, русский язык)
+        shell: bash
+        working-directory: xiaozhi
+        run: |
+          source "$IDF_PATH/export.sh"
+          python scripts/build.py xmini/c3 --language ru-RU
+          cp build/merged-binary.bin ../nexi-mini-c3.bin
+          cp build/xiaozhi.bin ../nexi-mini-ota.bin
+          SIZE=$(stat -c %s build/xiaozhi.bin)
+          echo "app size: $SIZE"
+          test "$SIZE" -lt 4128768
+          ASSETS=build/generated_assets.bin
+          [ -f "$ASSETS" ] || ASSETS=build/configured_assets.bin
+          cp "$ASSETS" ../nexi-mini-assets.bin
+          AHASH=$(sha256sum "$ASSETS" | cut -c1-16)
+          printf '{"version": %s, "url": "https://github.com/%s/releases/download/mini/nexi-mini-ota.bin", "size": %s, "assets": "%s", "assets_url": "https://github.com/%s/releases/download/mini/nexi-mini-assets.bin"}\n' \
+            "${{ github.run_number }}" "${{ github.repository }}" "$SIZE" "$AHASH" "${{ github.repository }}" > ../ota.json
+          cat ../ota.json
+
+      - name: Выложить в Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: mini
+          name: "Мини-Nexi — прошивка для ESP32-C3 + OLED 0.96"
+          prerelease: true
+          files: |
+            nexi-mini-c3.bin
+            nexi-mini-ota.bin
+            nexi-mini-assets.bin
+            ota.json
+          body: |
+            Мини-Nexi на основе xiaozhi-esp32 для плат ESP32-C3 + ES8311 + OLED 0.96" (Xmini-C3 и клоны).
+            Плата сама определяет разводку (Xmini-C3 / Xmini-C3 V3). Разговор — кнопкой BOOT, связь с приложением Nexi по Bluetooth (как у Станции).
+            Прошивать nexi-mini-c3.bin с адреса 0x0 (espressif.github.io/esptool-js в Chrome).
