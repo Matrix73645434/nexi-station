@@ -1,5 +1,5 @@
-# Корпус Станции Nexi: OpenSCAD → STL для печати + картинки для проверки
-name: "Станция Nexi: корпус (STL)"
+# Корпус Станции Nexi: OpenSCAD → STL → нарезка Bambu Studio для A1 (.gcode.3mf — сразу на флешку) + картинки
+name: "Станция Nexi: корпус (печать на A1)"
 
 on:
   workflow_dispatch:
@@ -10,13 +10,23 @@ on:
 permissions:
   contents: write
 
+env:
+  MACHINE: "Bambu Lab A1 0.4 nozzle"
+  BED: "Textured PEI Plate"
+
 jobs:
   render:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
-      - name: OpenSCAD
-        run: sudo apt-get update -q && sudo apt-get install -y -q openscad xvfb >/dev/null
+
+      - name: Инструменты
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q openscad xvfb jq unzip python3-matplotlib python3-numpy \
+            libwebkit2gtk-4.1-0 libgtk-3-0t64 libgl1 libegl1 libglu1-mesa \
+            libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 libsecret-1-0 libosmesa6 >/dev/null || true
+
       - name: STL
         working-directory: case
         run: |
@@ -24,6 +34,7 @@ jobs:
           openscad -o out/nexi-station-body.stl  -D 'part="body"'  nexi_station_case.scad
           openscad -o out/nexi-station-panel.stl -D 'part="panel"' nexi_station_case.scad
           ls -la out
+
       - name: Картинки
         working-directory: case
         run: |
@@ -34,6 +45,46 @@ jobs:
           $R -o out/view-exploded.png -D 'part="exploded"' --camera=0,0,0,65,0,235,0 nexi_station_case.scad
           $R -o out/view-panel-print.png -D 'part="panel"' --camera=0,0,0,55,0,25,0 nexi_station_case.scad
           $R -o out/view-body-print.png  -D 'part="body"'  --camera=0,0,0,55,0,25,0 nexi_station_case.scad
+
+      - name: Bambu Studio
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl -s -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/bambulab/BambuStudio/releases/latest > rel.json
+          jq -r '.tag_name' rel.json
+          URL=$(jq -r '[.assets[] | select(.name|test("AppImage$")) | select(.name|test("24\\.04"))][0].browser_download_url // empty' rel.json)
+          [ -z "$URL" ] && URL=$(jq -r '[.assets[] | select(.name|test("AppImage$"))][0].browser_download_url' rel.json)
+          curl -sL -o bs.AppImage "$URL" && chmod +x bs.AppImage
+          ./bs.AppImage --appimage-extract > /dev/null
+
+      - name: Профили (A1, PLA, 0.20 мм)
+        run: |
+          P=squashfs-root/resources/profiles/BBL
+          PROC=""
+          for n in "0.20mm Standard @BBL A1" "0.16mm Optimal @BBL A1"; do
+            if grep -rlq "\"name\": \"$n\"" $P/process; then PROC="$n"; break; fi
+          done
+          echo "PROCESS=$PROC"
+          OV='{"wall_loops":"5","sparse_infill_density":"15%","enable_support":"0","brim_type":"outer_only","brim_width":"3","brim_object_gap":"0.1"}'
+          python3 case/print/flatten.py $P machine  "$MACHINE" machine.json
+          python3 case/print/flatten.py $P process  "$PROC"    process.json "$OV"
+          python3 case/print/flatten.py $P filament "Generic PLA @BBL A1" pla.json
+
+      - name: Нарезка
+        run: |
+          slice() {   # $1 — имя файла, дальше — STL
+            O="case/out/$1.gcode.3mf"; shift
+            xvfb-run -a ./squashfs-root/AppRun --orient 0 --arrange 1 \
+              --load-settings "machine.json;process.json" --load-filaments "pla.json" \
+              --curr-bed-type "$BED" --slice 0 --export-3mf "$O" "$@" 2>&1 | tail -3
+            python3 case/print/postfix.py "$O" N2S "$@"
+            unzip -p "$O" Metadata/plate_1.gcode | grep -E "^; (model printing time|total filament weight|filament_settings_id|printer_model) |^;===== machine: A1" | head
+          }
+          slice "Nexi-station-body_A1_PLA"  case/out/nexi-station-body.stl
+          slice "Nexi-station-panel_A1_PLA" case/out/nexi-station-panel.stl
+          slice "Nexi-station-both_A1_PLA"  case/out/nexi-station-body.stl case/out/nexi-station-panel.stl
+          ls -la case/out
+
       - name: В релиз «case»
         uses: softprops/action-gh-release@v2
         with:
@@ -41,9 +92,10 @@ jobs:
           name: "Корпус Станции Nexi"
           prerelease: true
           files: |
+            case/out/*.gcode.3mf
             case/out/*.stl
             case/out/*.png
             case/nexi_station_case.scad
           body: |
             Корпус для платы ES3C28P (2.8", ESP32-S3) и двух динамиков Ø50×20 — без винтов, на защёлках.
-            nexi-station-panel.stl — печатать лицом вниз; nexi-station-body.stl — на задней стенке. Поддержки не нужны.
+            *.gcode.3mf — уже нарезано под Bambu Lab A1 (PLA, 0.20 мм, текстурный PEI): кидать на флешку и печатать.
