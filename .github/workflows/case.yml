@@ -1,0 +1,49 @@
+# Корпус Станции Nexi: OpenSCAD → STL для печати + картинки для проверки
+name: "Станция Nexi: корпус (STL)"
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["case/**", ".github/workflows/case.yml"]
+
+permissions:
+  contents: write
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: OpenSCAD
+        run: sudo apt-get update -q && sudo apt-get install -y -q openscad xvfb >/dev/null
+      - name: STL
+        working-directory: case
+        run: |
+          mkdir -p out
+          openscad -o out/nexi-station-body.stl  -D 'part="body"'  nexi_station_case.scad
+          openscad -o out/nexi-station-panel.stl -D 'part="panel"' nexi_station_case.scad
+          ls -la out
+      - name: Картинки
+        working-directory: case
+        run: |
+          R="xvfb-run -a openscad --render --imgsize=1200,1200 --colorscheme=Tomorrow --viewall --autocenter"
+          $R -o out/view-front.png    -D 'part="both"'     --camera=0,0,0,60,0,200,0 nexi_station_case.scad
+          $R -o out/view-side.png     -D 'part="both"'     --camera=0,0,0,90,0,90,0  nexi_station_case.scad
+          $R -o out/view-back.png     -D 'part="both"'     --camera=0,0,0,70,0,30,0  nexi_station_case.scad
+          $R -o out/view-exploded.png -D 'part="exploded"' --camera=0,0,0,65,0,235,0 nexi_station_case.scad
+          $R -o out/view-panel-inside.png -D 'part="panel"' --camera=0,0,0,20,0,10,0 nexi_station_case.scad
+          $R -o out/view-body-inside.png  -D 'part="body"'  --camera=0,0,0,40,0,215,0 nexi_station_case.scad
+      - name: В релиз «case»
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: case
+          name: "Корпус Станции Nexi"
+          prerelease: true
+          files: |
+            case/out/*.stl
+            case/out/*.png
+            case/nexi_station_case.scad
+          body: |
+            Корпус для платы ES3C28P (2.8", ESP32-S3) и двух динамиков Ø50×20 — без винтов, на защёлках.
+            nexi-station-panel.stl — печатать лицом вниз; nexi-station-body.stl — на задней стенке. Поддержки не нужны.
