@@ -69,20 +69,24 @@ jobs:
           python3 case/print/flatten.py $P machine  "$MACHINE" machine.json
           python3 case/print/flatten.py $P process  "$PROC"    process.json "$OV"
           python3 case/print/flatten.py $P filament "Generic PLA @BBL A1" pla.json
+          python3 case/print/flatten.py $P filament "Generic PETG @BBL A1" petg.json
 
       - name: Нарезка
         run: |
-          slice() {   # $1 — имя файла, дальше — STL
-            O="case/out/$1.gcode.3mf"; shift
+          slice() {   # $1 — пластик (pla/petg), $2 — имя файла, дальше — STL
+            F="$1"; O="case/out/$2.gcode.3mf"; shift 2
             xvfb-run -a ./squashfs-root/AppRun --orient 0 --arrange 1 \
-              --load-settings "machine.json;process.json" --load-filaments "pla.json" \
+              --load-settings "machine.json;process.json" --load-filaments "$F.json" \
               --curr-bed-type "$BED" --slice 0 --export-3mf "$O" "$@" 2>&1 | tail -3
             python3 case/print/postfix.py "$O" N2S "$@"
             unzip -p "$O" Metadata/plate_1.gcode | grep -E "^; (model printing time|total filament weight|filament_settings_id|printer_model) |^;===== machine: A1" | head
           }
-          slice "Nexi-station-body_A1_PLA"  case/out/nexi-station-body.stl
-          slice "Nexi-station-panel_A1_PLA" case/out/nexi-station-panel.stl
-          slice "Nexi-station-both_A1_PLA"  case/out/nexi-station-body.stl case/out/nexi-station-panel.stl
+          for F in pla petg; do
+            N=$(echo $F | tr a-z A-Z)
+            slice $F "Nexi-station-body_A1_$N"  case/out/nexi-station-body.stl
+            slice $F "Nexi-station-panel_A1_$N" case/out/nexi-station-panel.stl
+            slice $F "Nexi-station-both_A1_$N"  case/out/nexi-station-body.stl case/out/nexi-station-panel.stl
+          done
           ls -la case/out
 
       - name: В релиз «case»
@@ -98,4 +102,4 @@ jobs:
             case/nexi_station_case.scad
           body: |
             Корпус для платы ES3C28P (2.8", ESP32-S3) и двух динамиков Ø50×20 — без винтов, на защёлках.
-            *.gcode.3mf — уже нарезано под Bambu Lab A1 (PLA, 0.20 мм, текстурный PEI): кидать на флешку и печатать.
+            *.gcode.3mf — уже нарезано под Bambu Lab A1 (PLA и PETG, 0.20 мм, текстурный PEI): кидать на флешку и печатать.
