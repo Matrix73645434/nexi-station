@@ -168,7 +168,10 @@ module tab(v) {
 }
 
 // ======================================================================
-if (part == "body") body();
-else if (part == "panel") panel();
+module Finv() multmatrix([[1,0,0,0],[0,s,c,0],[0,-c,s,0],[0,0,0,1]]) children();
+
+// для печати: корпус — задней стенкой на столе, панель — лицом на столе
+if (part == "body") translate([0,0,Db]) rotate([-90,0,0]) body();
+else if (part == "panel") rotate([0,180,0]) Finv() panel();
 else if (part == "both") { color("#2b2440") body(); color("#8f77ff") panel(); }
 else if (part == "exploded") { color("#2b2440") body(); color("#8f77ff") F() translate([0, 0, 25]) multmatrix([[1,0,0,0],[0,s,c,0],[0,-c,s,0],[0,0,0,1]]) panel(); }
