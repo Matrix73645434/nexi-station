@@ -61,5 +61,5 @@ jobs:
             ota.json
           body: |
             Мини-Nexi на основе xiaozhi-esp32 для плат ESP32-C3 + ES8311 + OLED 0.96" (Xmini-C3 и клоны).
-            Плата сама определяет разводку (Xmini-C3 / Xmini-C3 V3). Разговор — кнопкой BOOT, связь с приложением Nexi по Bluetooth (как у Станции).
+            Плата сама определяет разводку (Xmini-C3 / Xmini-C3 V3). На экране — часы и звезда Nexi. Разговор — кнопкой BOOT (она же выключает будильник), связь с приложением Nexi по Bluetooth (как у Станции).
             Прошивать nexi-mini-c3.bin с адреса 0x0 (espressif.github.io/esptool-js в Chrome).

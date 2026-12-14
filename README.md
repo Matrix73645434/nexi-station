@@ -17,3 +17,9 @@ GitHub Actions (`.github/workflows/build.yml`) собирает прошивку
 - `firmware/nexi_station.h` — связь с телефоном (BLE + TCP), будильник
 - `firmware/nexi_ui.h` — экран: звезда, настройки, первая настройка касаний
 - `firmware/nexi_star.h`, `make_star.py` — картинка звезды
+
+## Мини-Nexi (часы с Nexi)
+Карманная плата ESP32-C3 + OLED 0.96" (Xmini-C3 и клоны, например YYLX-C3-AI-EJ). Прошивка — `nexi-mini-c3.bin` из [Releases](../../releases/tag/mini), с адреса `0x0`.
+- `firmware/mini/xmini_c3_board.cc` — плата (сама находит разводку), кнопка BOOT: говорить / выключить будильник
+- `firmware/mini/nexi_mini_display.h` — экран: часы сверху, звезда Nexi посередине, внизу состояние и ответ
+- `firmware/mini/nexi_mini_gfx.h`, `make_mini_gfx.py` — цифры часов и звезда для OLED

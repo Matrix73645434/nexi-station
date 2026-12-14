@@ -1,6 +1,7 @@
 // Мини-Nexi: плата ESP32-C3 + ES8311 + OLED 0.96" (клоны Xmini-C3, например YYLX-C3-AI-EJ).
 // У таких плат две разводки: как Xmini-C3 (I2C 3/4, усилитель на GPIO11) и как Xmini-C3 V3 (I2C 0/1, усилитель на GPIO10).
 // При включении ищем кодек ES8311 по его ID на обоих вариантах и берём ту разводку, где он ответил.
+// Экран — «часы с Nexi» (nexi_mini_display.h): часы сверху, звезда Nexi посередине.
 #include "wifi_board.h"
 #include "codecs/es8311_audio_codec.h"
 #include "display/oled_display.h"
@@ -12,6 +13,7 @@
 #include "config.h"
 #include "power_save_timer.h"
 #include "press_to_talk_mcp_tool.h"
+#include "nexi_mini_display.h"
 
 #include <esp_log.h>
 #include <esp_efuse_table.h>
@@ -107,17 +109,19 @@ private:
         esp_lcd_panel_reset(panel_);
         if (esp_lcd_panel_init(panel_) != ESP_OK) { display_ = new NoDisplay(); return; }
         esp_lcd_panel_disp_on_off(panel_, true);
-        display_ = new OledDisplay(panel_io_, panel_, DISPLAY_WIDTH, DISPLAY_HEIGHT, DISPLAY_MIRROR_X, DISPLAY_MIRROR_Y);
+        display_ = new NexiMiniDisplay(panel_io_, panel_, DISPLAY_WIDTH, DISPLAY_HEIGHT, DISPLAY_MIRROR_X, DISPLAY_MIRROR_Y);
     }
 
     void InitializeButtons() {
         boot_button_.OnClick([this]() {
+            if (nexi::alarm::Stop()) return;   // звенит будильник — кнопка его выключает
             auto& app = Application::GetInstance();
             if (app.GetDeviceState() == kDeviceStateStarting) { EnterWifiConfigMode(); return; }
             if (!press_to_talk_tool_ || !press_to_talk_tool_->IsPressToTalkEnabled()) app.ToggleChatState();
         });
         boot_button_.OnPressDown([this]() {
             if (power_save_timer_) power_save_timer_->WakeUp();
+            if (nexi::alarm::ringing) return;
             if (press_to_talk_tool_ && press_to_talk_tool_->IsPressToTalkEnabled()) Application::GetInstance().StartListening();
         });
         boot_button_.OnPressUp([this]() {

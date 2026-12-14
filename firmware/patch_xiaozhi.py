@@ -89,6 +89,13 @@ patch(wb, """        std::string hint = Lang::Strings::CONNECT_TO_HOTSPOT;
 if MINI:
     # своя плата: сама находит разводку (Xmini-C3 или V3) по кодеку ES8311
     shutil.copy(here / "mini" / "xmini_c3_board.cc", root / "main/boards/xmini/c3/xmini_c3_board.cc")
+    # экран «часы с Nexi»: часы сверху, звезда Nexi посередине (картинки — make_mini_gfx.py)
+    shutil.copy(here / "mini" / "nexi_mini_display.h", root / "main/boards/xmini/c3/nexi_mini_display.h")
+    shutil.copy(here / "mini" / "nexi_mini_gfx.h", root / "main/boards/xmini/c3/nexi_mini_gfx.h")
+    # своё имя в Bluetooth и в Wi‑Fi-маяке: приложение ищет всё, что начинается с «Nexi Station»
+    patch("main/nexi_station.h", '"Nexi Station"', '"Nexi Station Mini"', count=2)
+    patch("main/nexi_station.h", '"NEXI1 47802 Nexi Station"', '"NEXI1 47802 Nexi Station Mini"')
+    patch("main/nexi_station.h", 'notify("Bluetooth: жду Nexi на телефоне", 5000);', 'notify("Жду Nexi на телефоне", 5000);')
     # обновления по воздуху — из релиза «mini», а не со станции
     patch("main/nexi_ota.h", "releases/download/station/ota.json", "releases/download/mini/ota.json")
     print("xiaozhi → мини-Nexi (Bluetooth): ok")
