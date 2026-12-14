@@ -25,7 +25,9 @@ jobs:
       - name: Скачать xiaozhi-esp32 и превратить в станцию Nexi
         shell: bash
         run: |
-          git clone --depth 1 https://github.com/78/xiaozhi-esp32 xiaozhi
+          git clone https://github.com/78/xiaozhi-esp32 xiaozhi
+          # закреплённая версия xiaozhi — та, на которой станция работала (22.11). Свежая (10.12) ломала связь с телефоном
+          git -C xiaozhi checkout -q 92d400d6374bbe750e0a0188fa969fc4042820c2
           python3 nexi/firmware/patch_xiaozhi.py xiaozhi
           # номер версии для обновления по воздуху: каждая сборка новее предыдущей
           echo "#define NEXI_FW_VERSION ${{ github.run_number }}" > xiaozhi/main/nexi_version.h
